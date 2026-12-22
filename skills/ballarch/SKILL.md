@@ -1,189 +1,79 @@
 ---
 name: ballarch
-description: "Use when writing or reviewing code that changes state and calls something that can fail or take effect twice — payments, order or form submits, sends, bookings, offline queues and sync, device or register commands, AI-agent tool calls — or code that uses Ballarch (Ball, decider, port, effect class, Done/NotDone/Unknown). Kotlin, Swift, Rust, TypeScript, C, SystemVerilog."
+description: "Use when writing or reviewing code that changes shared state, runs concurrently, or calls something that can fail or take effect twice (payments, orders, bookings, sync, device commands, GPU buffers, register blocks), or code that uses Ballarch (cells, steps, read/set/merge/update, guard, reaction, Done/NotDone/Unknown). Any language."
 ---
+
+<!-- Ballarch by Vladislav Tomilov (4wl2d). Copyright © 2026. CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ -->
+<!-- Source: https://github.com/4wl2d/Ballarch, spec/ballarch.md. Provided as is, without warranties. -->
 
 # Ballarch
 
-Every effect has one owner, a Ball. Every call ends `Done`, `NotDone` (evidence that nothing happened) or `Unknown` (it may have happened). The runtime, not feature code, does retries, idempotency keys, recovery and reconciliation. To review, check sections 3–6; edit only when asked.
+A program is steps over cells. A step declares every cell it touches and how; order, locks, transactions and retries follow from that and
+are not written by hand. When reviewing, report the rule and the line, and change nothing unless asked.
 
-## 1. Fit check
+## When it fits
 
-Ballarch applies only where code calls an Idempotent or NonIdempotent port: something that changes the world and can fail after the request left. Rendering, view state, navigation, caches, mappers, Safe reads and writes inside one database transaction stay plain code. If nothing calls such a port, write plain code and stop. Add no layers for Ballarch: one effect is one Ball in one file; keep adapters, screens and wiring out of the Ball's package.
+Use it where two requests can meet on one value, or where an effect must not happen twice. Code that computes one thing from another, and
+code that one user runs once, stays plain.
 
-## 2. Name the owner
+## Write
 
-One Ball type owns the facts that change with the effect, keyed by an order, a device or an agent task. Facts under one invariant share a Ball. A screen, ViewModel, repository or service is not a Ball.
+1. **Cells.** List what outlives a step and which module owns it. One fact is one cell; no copies in caches or singletons.
+2. **Access.** For each step and cell, ask: does the decision depend on the old value? Does it change?
 
-## 3. Declare ports
+   | | does not change | changes |
+   |---|---|---|
+   | **sees** | `read` | `update` |
+   | **does not see** | | `set` (it is now this) or `merge` (this much more) |
 
-Declare ports where the application is wired:
+   `merge` needs an operator whose operands can swap: integer `+`, `max`, `min`, `or`, union. Not float `+`, and not a sum with a limit. If
+   a condition guards the change, it is `update`. Check a condition in the step that relies on it; what an earlier step replied may be out
+   of date.
+3. **Decision.** A pure function of the input and the values seen. Time, random values and ids are inputs. No client, clock,
+   log-and-continue or waiting inside. Refuse before or after changing; a refusal undoes everything. Check what is added to a `merge` cell,
+   such as its sign: nobody looks at that cell.
+4. **Outside.** Whatever cannot be rolled back is a call, made by the step and sent after its commit. Declare what the target does with a
+   request (its access) and how long it remembers a key. Handle all three outcomes in the receiving step:
+   - `Done`: it happened.
+   - `NotDone`: there is evidence that it did not happen. A timeout is not evidence.
+   - `Unknown`: it may have happened. Keep it visible and do not undo. Send again only with the same key and only while the target still
+     keeps it; otherwise a person decides.
+5. **Modules.** Cells are private. To use another module, `include` its step. To add a condition to it, `guard`. To add a consequence,
+   `react`. Never edit the old module for either, and never let two modules use each other.
+6. **Requests from users.** Give the step a key from the request, scoped to the caller, so that a repeat gets the first answer.
 
-- **Class.** `Safe`: no effect. `Idempotent`: the destination deduplicates by the key the runtime sends. `NonIdempotent`: each delivery may act. If unsure, `NonIdempotent`. Tool annotations, API docs and datasheets inform the class, never set it. A read that clears, pops or acknowledges is NonIdempotent.
-- **Window** for an Idempotent port: how long the destination remembers a key, less transit time.
-- **Delivery horizon and Safe status port**, where they exist, for reconciliation.
-- **Retries and attempt timeouts** only on Safe and Idempotent ports.
+## Without a Ballarch library
 
-## 4. Write the Ball
+The declarations still work as a design. Write the footprint as a comment above the function and implement it with what the platform has:
 
-- State is sealed stages, including "checking": it may or may not have happened.
-- `decide` calls through the context and stores each call reference, plus an intent from the context for an effect it may repeat.
-- `complete` matches the stored reference and handles `Done`, `NotDone`, `Unknown` and "another call" exhaustively.
-- After `Unknown` on an Idempotent adapter port, repeat only with the same intent, inside the window. Calls to other Balls take no intent: carry an operation key. A repeat's `NotDone` covers only itself: stay in "checking".
-- After `Unknown` on a NonIdempotent port, never repeat until a Safe status read made after the delivery horizon reports nothing happened. A reconciled port makes that read itself and ends `NotDone`, not `Unknown`.
-- A second submit joins the in-flight stage or is rejected.
-- Deciders are pure: time, keys and intents come from the context; no I/O, clocks, randomness, globals or threads.
-- The UI reads committed state (never by a request) and derives Idle, Pending, Done, NotDone or Unknown with a pure function.
-- A multi-call operation reports a knowledge value (Done, NotDone, Partial, Unknown, NotAllDone, SomeDone, NoEffects) from all its calls, counting open or still-possible ones as "maybe". Reply once settled.
-- Use the Durable profile when an effect outlives the process.
+| | SQL | Threads | GPU | Registers, HTTP |
+|---|---|---|---|---|
+| `read` | `SELECT … FOR SHARE`; or a plain `SELECT` in a `SERIALIZABLE` transaction that runs again after SQLSTATE 40001 | read under the lock | load | RO, `GET` |
+| `set` | `SET v = ?` | store under the lock | store | write, `PUT` |
+| `merge` | `SET v = v + ?`, no `SELECT` before it | add under the lock; a bare atomic add only if no step sets or updates the cell and no step touches two such cells | atomic add | W1S |
+| `update` | `SELECT … FOR UPDATE`, rows in key order | one lock order | reserve, barrier, store | `POST` with a key; W1C, clear on read |
 
-## 5. Outcome by class
+In SQL a missing row can be neither locked nor updated: create it with its default first (`INSERT … ON CONFLICT DO NOTHING`). An upsert
+alone is enough only if the step does not see the cell or the transaction is `SERIALIZABLE`. SQLite has no row locks: begin with `BEGIN
+IMMEDIATE`, then a plain `SELECT` is enough.
 
-| Port class | `Done` | `NotDone` | `Unknown` |
-|---|---|---|---|
-| Safe | use the value | nothing happened; ask again | cannot occur |
-| Idempotent (adapter) | use the value | nothing happened; may request again | "checking"; repeat with the same intent, inside the window |
-| NonIdempotent | use the value | nothing happened; may request again | "checking"; no repeat until evidence |
+Changes, the answer for the key, and the calls to send go into one transaction. A worker sends the calls afterwards. After a restart it
+cannot tell whether a call was sent. Unless the request may be repeated (a `read`, a `set` with nothing newer behind it, or a key that the
+target still knows), commit a mark before sending. A call that is found with the mark and without an outcome ends as `Unknown` and is not
+sent again.
 
-## 6. Never
+## Review
 
-- write a retry loop in a feature, adapter or client configuration;
-- generate an idempotency key, or let a model choose one;
-- map a timeout or exception after sending to failure;
-- show `Unknown` as failed, or re-enable a NonIdempotent submit;
-- report "done" unless the knowledge value is `Done`;
-- give a call a deadline beyond its port's deduplication window;
-- edit oracles, conformance tests or fault explorations to make them pass.
+| Look for | Rule |
+|---|---|
+| State outside cells; two names for one place | B1 |
+| Read, then write, with the read not locked or not declared | B2, B4 |
+| Clock, random value, client or sleep in a decision | B3 |
+| A retry around something that is not a `read`, a `set` or idempotent `merge` with nothing newer in between, or keyed | B5 |
+| A client called before or inside the commit; a timeout handled as a failure | B6 |
+| A module that touches another's cells or tables | B7 |
+| An old module edited to call a new one | B8 |
+| A stored name or type changed while data or open calls use it | B10 |
+| One cell under `update` in every request | A queue; use `merge` or divide it |
 
-## 7. Templates
-
-Kotlin and C use the reference APIs (`ballarch.kernel`, `ba_*`). Swift, Rust and TypeScript are sketches: no reference code and no conformance claim.
-
-Kotlin:
-
-```kotlin
-val Charges = AdapterPort<Long, String>("payments.charge", EffectClass.Idempotent)
-sealed interface Pay {
-    data object Idle : Pay; data class Paid(val receipt: String) : Pay; data class NotPaid(val why: String) : Pay
-    data class Charging(val cents: Long, val intent: Intent, val call: CallRef<String>, val repeat: Boolean) : Pay
-    data class Checking(val cents: Long, val intent: Intent) : Pay // may or may not have happened
-}
-fun charge(cents: Long, intent: Intent, repeat: Boolean, ctx: Context): Accept<Pay, Pay> { // ctx.newIntent() and false, or Checking's intent and true
-    val (call, send) = ctx.call(Charges, cents, timeoutMillis = 60_000, intent = intent)
-    return Pay.Charging(cents, intent, call, repeat).let { accept(it, it, send) }
-}
-fun completeCharge(s: Pay.Charging, c: Completion<*>): Step<Pay, Pay> = when (val o = c.outcomeFor(s.call)) {
-    is Outcome.Done -> step(Pay.Paid(o.value))
-    is Outcome.NotDone -> step(if (s.repeat) Pay.Checking(s.cents, s.intent) else Pay.NotPaid("${o.reason}")) // a repeat's NotDone says nothing of the first call
-    is Outcome.Unknown -> step(Pay.Checking(s.cents, s.intent)) // never NotPaid
-    null -> step(s) } // a completion of another call
-```
-
-Swift:
-
-```swift
-enum Pay: Codable, Sendable {
-    case idle, paid(receipt: String), notPaid(why: String)
-    case charging(cents: Int, intent: Intent, call: CallRef, isRepeat: Bool)
-    case checking(cents: Int, intent: Intent) // may or may not have happened
-}
-func complete(_ state: Pay, _ c: Completion) -> Step<Pay> {
-    guard case let .charging(cents, intent, call, isRepeat) = state, c.ref == call else { return Step(state) }
-    switch c.outcome(as: String.self) { // no default: a missing case does not compile
-    case .done(let receipt): return Step(.paid(receipt: receipt))
-    case .notDone(let reason): return Step(isRepeat ? .checking(cents: cents, intent: intent) : .notPaid(why: "\(reason)"))
-    case .unknown: return Step(.checking(cents: cents, intent: intent)) // never notPaid
-    }
-}
-```
-
-Rust:
-
-```rust
-enum Pay { Idle, Paid(String), NotPaid(String),
-    Charging { cents: u64, intent: Intent, call: CallRef, repeat: bool },
-    Checking { cents: u64, intent: Intent } } // may or may not have happened
-fn complete(state: Pay, c: &Completion<String>) -> Step<Pay> {
-    match state {
-        Pay::Charging { cents, intent, call, repeat } if c.call == call => match &c.outcome {
-            Outcome::Done(receipt) => Step::to(Pay::Paid(receipt.clone())),
-            Outcome::NotDone(why) => Step::to(if repeat { Pay::Checking { cents, intent } } else { Pay::NotPaid(why.to_string()) }),
-            Outcome::Unknown(_) => Step::to(Pay::Checking { cents, intent }), // never NotPaid
-        },
-        other => Step::to(other), // not charging, or another call
-    }
-}
-```
-
-TypeScript:
-
-```ts
-type Pay = { s: "idle" } | { s: "paid"; receipt: string } | { s: "notPaid"; why: string }
-  | { s: "charging"; cents: number; intent: Intent; call: CallKey; repeat: boolean }
-  | { s: "checking"; cents: number; intent: Intent }; // may or may not have happened
-function complete(state: Pay, c: Completion<string>): Step<Pay> {
-  if (state.s !== "charging" || c.call !== state.call) return { state }; // another call
-  const o = c.outcome;
-  switch (o.kind) { // a missing case fails to compile at assertNever
-    case "done": return { state: { s: "paid", receipt: o.value } };
-    case "notDone": return { state: state.repeat ? { s: "checking", cents: state.cents, intent: state.intent } : { s: "notPaid", why: o.reason } };
-    case "unknown": return { state: { s: "checking", cents: state.cents, intent: state.intent } }; // never notPaid
-    default: return assertNever(o);
-  }
-}
-```
-
-C (call keys are idempotency keys; no intents):
-
-```c
-enum { IDLE, CHARGING, PAID, NOT_PAID, CHECKING }; enum { PORT_CHARGE = 1 }; /* CHECKING: may or may not have happened */
-typedef struct { uint8_t stage; int32_t cents; uint32_t call; } pay_state;
-static ba_verdict pay_step(const void *s, const ba_input *in, ba_ctx *ctx, void *n, ba_outputs *out, int32_t *reply) {
-    const pay_state *st = s; pay_state *next = n; *next = *st;
-    if (in->kind == BA_IN_REQUEST) {                 /* a second tap joins; CHECKING never re-sends */
-        if (st->stage == IDLE || st->stage == NOT_PAID) {
-            ba_call c = {PORT_CHARGE, ba_new_key(ctx), in->arg, 60000};
-            next->stage = CHARGING; next->cents = in->arg; next->call = c.key; ba_emit(out, c);
-        }
-        *reply = next->stage; return BA_ACCEPT;
-    }
-    if (st->stage == CHARGING && in->key == st->call) /* Unknown, or anything else, is CHECKING */
-        next->stage = in->outcome.kind == BA_DONE ? PAID : in->outcome.kind == BA_NOT_DONE ? NOT_PAID : CHECKING;
-    return BA_ACCEPT;
-}
-```
-
-SystemVerilog: one `always_comb` decider with defaults; the clock edge commits; the send horizon is `valid && ready` (on AXI, VALID); no tag reuse within the response window.
-
-## 8. No runtime in this language?
-
-Never improvise one in feature code. Implement ten parts, or ask first:
-
-1. one step at a time per instance;
-2. decide, check, commit state and outputs atomically, then dispatch;
-3. a call table: phase, class recorded at commit, attempts, deadline, intent, and a runtime-derived key never repeated while a destination may remember it;
-4. one function that classifies every outcome by recorded class and phase;
-5. a deadline and exactly one completion per call; retries only for Safe and Idempotent ports; a timer port;
-6. request deduplication, calls between Balls, and notices delivered at most once, in order;
-7. bounds, and checks before commit, including intents and windows;
-8. reads that commit nothing;
-9. for durability: atomic writes, a write-ahead record before each send, recovery by recorded class, one runtime per store;
-10. a trace of runtime events and ground truth for a checker.
-
-## 9. Checks to run
-
-- the project's decider purity rule (bytecode rule, lint or crate dependencies);
-- composition refusals (retries, attempt timeouts or a window on the wrong class);
-- decider tests as plain functions: every stage against every outcome;
-- a fault and crash exploration against simulated destinations with ground truth;
-- the trace checker, if the project has one.
-
-## 10. Report
-
-End with:
-
-```text
-Checked: <the tests, explorations and rules that ran, and their results>
-Not checked: <what did not run, and why>
-Assumptions: effect classes, deduplication windows, delivery horizons, adapter honesty
-```
+Test by stopping at every write, before and after it, restarting, and repeating the request.

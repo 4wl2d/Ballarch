@@ -1,0 +1,20 @@
+; Law 1, the lemma: two neighbors in the commit order that are free on every cell can be swapped.
+(include "any.smt2")
+(echo "proved: free steps can be swapped: same final state, same replies")
+(assert (and commutes (all-free S T) (not (swappable S T x))))
+(check-sat)
+
+(reset) (include "any.smt2")
+(echo "proved: a step that only reads changes nothing, so it can take its place in the order after any one commit")
+(assert (forall ((c Cell)) (not (changes (access S c))))) (assert (not (= (run S x) x))) (check-sat)
+
+(reset) (include "small.smt2")
+(echo "premises: both steps merge into p and change it, T by an operand that it reads in q")
+(push) (assert (and (all-free S T) (= (access S p) (access T p) merge) (= (access T q) read)))
+(assert (not (= (at (run S x) p) (at (run T x) p) (at x p)))) (check-sat) (pop)
+(echo "witness: swapping matters if one cell is not free")
+(push) (assert (= (access S q) (access T q) none)) (assert (not (swappable S T x))) (check-sat) (pop)
+(echo "witness: swapping matters if T sees a cell without declaring it (B2)")
+(push) (declare-const declared Step) (assert (all-free S declared))
+(assert (forall ((c Cell)) (or (= (access T c) (access declared c)) (= (access declared c) none))))
+(assert (not (swappable S T x))) (check-sat) (pop)

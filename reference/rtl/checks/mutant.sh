@@ -1,37 +1,21 @@
 #!/bin/sh
-# Run one seeded bug: build its bench with the given Icarus options, run it to
-# the end, and require a failed check, and if EXPECT is not "-" a failure whose
-# message contains EXPECT. A build error or a crash does not count as a kill.
-# The bench's sources come from the environment (TB_ISSUER, TB_COMPOSITE).
-# Usage: checks/mutant.sh IVERILOG VVP BUILD_DIR NAME BENCH EXPECT [IVERILOG OPTIONS...]
-IVERILOG=$1
-VVP=$2
-BUILD=$3
-NAME=$4
-BENCH=$5
-EXPECT=$6
-shift 6
-case "$BENCH" in
-  tb_issuer) FILES=$TB_ISSUER ;;
-  tb_composite) FILES=$TB_COMPOSITE ;;
-  *) echo "mutant $NAME: unknown bench $BENCH"; exit 1 ;;
-esac
-if [ -z "$FILES" ]; then echo "mutant $NAME: no sources for $BENCH"; exit 1; fi
-if ! "$IVERILOG" -g2012 "$@" -s "$BENCH" -o "$BUILD/tb_$NAME" $FILES > "$BUILD/$NAME.build.log" 2>&1; then
+# Run one seeded bug: build its bench, run it to the end, and require a failed check whose message contains EXPECT.
+# A build error or a crash does not count as finding the bug.
+# Usage: checks/mutant.sh NAME BENCH EXPECT [iverilog options and files...]
+# IVERILOG, VVP, FILES (more sources) and PLUSARGS come from the environment.
+NAME=$1 BENCH=$2 EXPECT=$3
+shift 3
+log="build/$NAME.log"
+if ! "${IVERILOG:-iverilog}" -g2012 -s "$BENCH" -o "build/$NAME" "$@" $FILES > "$log" 2>&1; then
   echo "mutant $NAME does not build:"
-  cat "$BUILD/$NAME.build.log"
+  cat "$log"
   exit 1
 fi
-"$VVP" -n "$BUILD/tb_$NAME" +verbose > "$BUILD/$NAME.log" 2>&1
-if ! grep -q 'RESULT: FAIL' "$BUILD/$NAME.log"; then
-  echo "mutant $NAME survived"
-  exit 1
-fi
-if [ "$EXPECT" = "-" ]; then
-  echo "mutant $NAME killed: $(grep -m1 '^FAIL' "$BUILD/$NAME.log")"
-elif grep -qF -- "$EXPECT" "$BUILD/$NAME.log"; then
-  echo "mutant $NAME killed: $(grep -m1 -F -- "$EXPECT" "$BUILD/$NAME.log")"
+"${VVP:-vvp}" -n "build/$NAME" +verbose $PLUSARGS > "$log" 2>&1
+if grep -q 'RESULT: FAIL' "$log" && grep -qF -- "$EXPECT" "$log"; then
+  echo "mutant $NAME found: $(grep -m1 -F -- "$EXPECT" "$log")"
 else
-  echo "mutant $NAME failed, but no check reported '$EXPECT'"
+  echo "mutant $NAME was not found, or not by '$EXPECT':"
+  tail -3 "$log"
   exit 1
 fi

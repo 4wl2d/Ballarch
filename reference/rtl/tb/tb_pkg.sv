@@ -1,12 +1,9 @@
-// Shared definitions of the benches: operations, outcome kinds, the fates a
-// bus attempt can meet, the classification of Core §3.2, and the knowledge
-// algebra of Core §4.2 computed by supervaluation (independently of the
-// Kleene tables in the design).
+// Shared by the bench of ballarch_issuer and its device model: operations, outcomes, the fates that an attempt on
+// the bus can meet, and the outcome that section 7 of the specification requires for them.
 `timescale 1ns / 1ps
 package tb_pkg;
     localparam logic [1:0] OP_READ = 2'd0, OP_CONFIG = 2'd1, OP_FIRE = 2'd2, OP_UNDEFINED = 2'd3;
     localparam logic [1:0] DONE = 2'd1, NOT_DONE = 2'd2, UNKNOWN = 2'd3;
-    localparam logic [1:0] K_YES = 2'b10, K_NO = 2'b01, K_MAYBE = 2'b11;
 
     // Fates of one bus attempt. "Applied" means the device took the effect
     // (for CONFIG, unless it is a duplicate of a command id it already applied).
@@ -51,15 +48,6 @@ package tb_pkg;
         endcase
     endfunction
 
-    function automatic string tri_name(input logic [1:0] t);
-        case (t)
-            K_YES: return "Yes";
-            K_NO: return "No";
-            K_MAYBE: return "Maybe";
-            default: return "invalid";
-        endcase
-    endfunction
-
     function automatic bit effectful(input logic [1:0] op);
         return op == OP_CONFIG || op == OP_FIRE;
     endfunction
@@ -69,8 +57,9 @@ package tb_pkg;
             || f == F_SLOW;
     endfunction
 
-    // The outcome Core §3.2 requires for a command whose attempts meet the
-    // given fates: the reference against which the issuer's choice is checked.
+    // The outcome that section 7 requires for a command whose attempts meet the
+    // given fates, if an answer after the deadline of its attempt is ignored:
+    // the reference against which the issuer's choice is checked.
     function automatic logic [1:0] expected_kind(input logic [1:0] op, input int f0, input int f1,
                                                  input int max_attempts);
         int f;
@@ -80,7 +69,10 @@ package tb_pkg;
             case (f)
                 F_STALL: return (k == 1 || op == OP_READ) ? NOT_DONE : UNKNOWN;
                 F_OK, F_FAST, F_DEADLINE: return DONE;
-                F_REFUSE: return (k == 1 || op == OP_READ) ? NOT_DONE : UNKNOWN;
+                F_REFUSE: begin                        // covers its own attempt; for a retry of CONFIG, silence
+                    if (k == 1 || op == OP_READ) return NOT_DONE;
+                    if (k == max_attempts) return UNKNOWN;
+                end
                 default: begin                         // no answer by the deadline (LATE, LOST, VANISH, HOLD, SLOW)
                     if (!(op == OP_READ || op == OP_CONFIG) || k == max_attempts)
                         return op == OP_READ ? NOT_DONE : UNKNOWN;
@@ -88,31 +80,5 @@ package tb_pkg;
             endcase
         end
         return 2'd0;
-    endfunction
-
-    // The truth values one outcome leaves possible for its call's effect:
-    // bit 1 = may be true, bit 0 = may be false. A call never made is false.
-    function automatic logic [1:0] possible(input logic [1:0] kind, input bit made);
-        if (!made) return 2'b01;
-        case (kind)
-            DONE: return 2'b10;
-            NOT_DONE: return 2'b01;
-            default: return 2'b11;
-        endcase
-    endfunction
-
-    // Supervaluation over every world consistent with the two constituents:
-    // Yes if the formula holds in all of them, No if in none, otherwise Maybe.
-    function automatic logic [1:0] superval(input logic [1:0] pa, input logic [1:0] pb, input bit is_all);
-        bit some_true, some_false, v;
-        some_true = 0;
-        some_false = 0;
-        for (int a = 0; a <= 1; a++)
-            for (int b = 0; b <= 1; b++)
-                if (pa[a == 1 ? 1 : 0] && pb[b == 1 ? 1 : 0]) begin
-                    v = is_all ? (a == 1 && b == 1) : (a == 1 || b == 1);
-                    if (v) some_true = 1; else some_false = 1;
-                end
-        return some_true && some_false ? K_MAYBE : some_true ? K_YES : K_NO;
     endfunction
 endpackage

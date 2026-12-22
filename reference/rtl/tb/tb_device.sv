@@ -10,7 +10,7 @@
 // a CONFIG with the same command id (the tag's upper CMD_W bits) within the
 // last RESP_WINDOW cycles; a duplicate is answered like the original.
 //
-// Responses go out one per cycle, each within RESP_WINDOW cycles of its
+// Responses go out one per cycle, each 1 to RESP_WINDOW cycles after its
 // handshake (the bus contract), and each in the range of edges that keeps its
 // fate's meaning: in time (by the issuer's deadline, TIMEOUT + 1 edges after
 // the handshake) for F_OK, F_REFUSE, F_FAST and F_DEADLINE, after it for

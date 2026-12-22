@@ -1,0 +1,25 @@
+package bank
+
+import ballarch.Ball
+import bank.account.Accounts
+import bank.account.routes
+import shared.Env
+import shared.Request
+import shared.Response
+import shared.router
+
+fun app(env: Env): (Request) -> Response {
+    val accounts = Accounts(env.threshold)
+    val ball = Ball(
+        accounts,
+        store = env.store,
+        time = env.time,
+        executor = env.executor,
+        onFault = env.onFault,
+    )
+    return router(
+        listOf(
+            accounts.routes(ball),
+        ).flatten(),
+    )
+}

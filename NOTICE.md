@@ -19,11 +19,11 @@ diagrammatic material in this repository is licensed under the
 [Creative Commons Attribution 4.0 International license][cc-by-4.0]
 (`CC BY 4.0`, SPDX identifier `CC-BY-4.0`). This includes:
 
-- the canonical Core specification;
+- the specification in `spec/`;
 - developer overviews and translations;
 - the agent skill in `skills/ballarch/`;
 - diagrams, and the examples and illustrative pseudocode inside these
-  documents (not the source files under `reference/`, `formal/` and
+  documents (not the source files under `reference/`, `proof/`, `conformance/` and
   `tools/`).
 
 The complete legal code is reproduced in [`LICENSE`](LICENSE). This grant
@@ -45,13 +45,13 @@ Recommended attribution:
 
 > Ballarch Architecture by Vladislav Tomilov (4wl2d).
 > Copyright © 2026 Vladislav Tomilov (4wl2d).
-> Source: https://github.com/4wl2d/Pokeball
+> Source: https://github.com/4wl2d/Ballarch
 > Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 > Provided as-is, without warranties; see Section 5 of the license.
 > Changes: describe your changes and retain any prior change notices.
 
 Equivalent attribution is permitted when it satisfies the license. For a
-portable copy of the Core or the agent skill, retain this notice or reproduce the
+portable copy of the specification or the agent skill, retain this notice or reproduce the
 attribution information in another reasonable form.
 
 ## Legal boundary

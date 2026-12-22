@@ -1,0 +1,11 @@
+{"modules":[{"name":"bank","uses":[],
+ "cells":[
+  {"name": "bank.balance", "key": "account", "value": "uint32", "default": 1000, "durable": true, "merge": "+", "repeats": false},
+  {"name": "bank.limit", "key": "account", "value": "uint32", "default": 500, "durable": true, "merge": null, "repeats": false},
+  {"name": "bank.most", "key": "account", "value": "uint32", "default": 0, "durable": true, "merge": "max", "repeats": true}],
+ "steps":[
+  {"name": "bank.pay", "role": "plain", "of": null, "touches": [{"cells": "bank.limit", "access": "read"}, {"cells": "bank.balance", "access": "update"}, {"cells": "bank.balance", "access": "merge"}, {"cells": "bank.most", "access": "merge"}], "includes": [], "calls": [], "later": []},
+  {"name": "bank.give", "role": "plain", "of": null, "touches": [{"cells": "bank.balance", "access": "merge"}, {"cells": "bank.most", "access": "merge"}], "includes": [], "calls": [], "later": []},
+  {"name": "bank.limit", "role": "plain", "of": null, "touches": [{"cells": "bank.limit", "access": "set"}], "includes": [], "calls": [], "later": []},
+  {"name": "bank.look", "role": "plain", "of": null, "touches": [{"cells": "bank.balance", "access": "read"}], "includes": [], "calls": [], "later": []},
+  {"name": "bank.reset", "role": "plain", "of": null, "touches": [{"cells": "bank.balance", "access": "set"}], "includes": [], "calls": [], "later": []}]}]}
