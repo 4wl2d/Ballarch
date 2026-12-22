@@ -6,19 +6,21 @@
 (define-fun no-update () Bool (forall ((c Cell)) (not (= (access S c) update))))
 (define-fun again-changes-nothing ((s State)) Bool (= (run S s) s))
 ; Where S sets, nobody else changed the cell since; where it merges, nothing but merges did.
-(define-fun as-the-table-says () Bool (forall ((c Cell))
-  (=> (and (changes (access S c)) (changes (access T c))) (= (access S c) (access T c) merge))))
+(define-fun as-the-table-says ((c Cell)) Bool
+  (=> (and (changes (access S c)) (changes (access T c))) (= (access S c) (access T c) merge)))
 ; What S changes comes from its input alone: it is the same on the two views that the proof needs. The reply may differ.
-(define-fun from-input ((v State) (w State)) Bool (and (= (accepts S v) (accepts S w))
-  (forall ((c Cell)) (and (= (writes S v c) (writes S w c)) (= (operand S v c) (operand S w c))))))
+(define-fun from-input ((v State) (w State) (c Cell)) Bool
+  (and (= (accepts S v) (accepts S w)) (= (writes S v c) (writes S w c)) (= (operand S v c) (operand S w c))))
 
 (echo "proved: now: read, set and an idempotent merge can run again, with the same answer, even if S reads its operands")
 (push) (assert (and no-update idempotent))
 (assert (not (and (again-changes-nothing (run S x)) (= (answer S (run S x)) (answer S x))))) (check-sat) (pop)
-; For late runs, "running S again changes nothing" is an invariant: the claim above starts it, and every T keeps it.
+; For late runs, "running S again changes nothing" is an invariant: the claim above starts it, and every T keeps it. It says
+; that two states are equal, which holds if every cell is, so it is proved for one cell c that can be any.
+(declare-const c Cell)
 (echo "proved: late: they still can under the conditions of the table, if what S changes comes from its input alone")
-(push) (assert (and commutes as-the-table-says (from-input (view S x) (view S (run T x)))))
-(assert (again-changes-nothing x)) (assert (not (again-changes-nothing (run T x)))) (check-sat) (pop)
+(push) (assert (and commutes (as-the-table-says c) (from-input (view S x) (view S (run T x)) c)))
+(assert (= (at (run S x) c) (at x c))) (assert (not (= (at (run S (run T x)) c) (at (run T x) c)))) (check-sat) (pop)
 
 ; Keys: the step O is S with a key. It keeps the full answer in the cell k, which no other step touches, and looks there first.
 (declare-const k Cell) (declare-const absent Value) (declare-fun kept (Reply) Value)

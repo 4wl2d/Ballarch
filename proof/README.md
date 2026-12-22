@@ -4,8 +4,8 @@
 proof/run.sh
 ```
 
-It needs `z3` and Python 3, and no packages; it was run with z3 5.4.1 and with Python 3.9 and 3.12. It prints one line per check and exits
-with 1 if a check is not as stated. `time proof/run.sh` gave 12 seconds.
+It needs `z3` and Python 3, and no packages; it was run with z3 5.4.1 and 5.5.0 and with Python 3.9 and 3.12. It prints one line per check
+and exits with 1 if a check is not as stated. `time proof/run.sh` gave 12 seconds.
 
 | Line | Meaning |
 |---|---|

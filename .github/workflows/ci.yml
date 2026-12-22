@@ -25,11 +25,14 @@ jobs:
 
   proof:
     name: Laws (z3 and finite models)
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - run: brew install z3
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - run: pip install z3-solver==5.5.0.0
       - run: proof/run.sh
       - name: Larger scopes
         run: |
