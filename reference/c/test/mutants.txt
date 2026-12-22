@@ -1,0 +1,48 @@
+read-set-is-free|include/ballarch.h|ledger|differ|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_read \&\& later == ba_is_set) return BA_FREE; &/
+read-merge-is-free|include/ballarch.h|ledger|differ|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_read \&\& later == ba_is_merge) return BA_FREE; &/
+read-update-is-free|include/ballarch.h|alias|alias: round|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_read \&\& later == ba_is_update) return BA_FREE; &/
+set-read-is-no-wait|include/ballarch.h|ledger|differ|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_set \&\& later == ba_is_read) return BA_ORDER; &/
+set-set-is-free|include/ballarch.h|alias|alias: round|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_set \&\& later == ba_is_set) return BA_FREE; &/
+set-merge-is-free|include/ballarch.h|ledger|differ|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_set \&\& later == ba_is_merge) return BA_FREE; &/
+set-update-is-no-wait|include/ballarch.h|ledger|differ|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_set \&\& later == ba_is_update) return BA_ORDER; &/
+merge-read-is-no-wait|include/ballarch.h|ledger|differ|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_merge \&\& later == ba_is_read) return BA_ORDER; &/
+merge-set-is-free|include/ballarch.h|ledger|differ|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_merge \&\& later == ba_is_set) return BA_FREE; &/
+merge-update-is-no-wait|include/ballarch.h|ledger|differ|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_merge \&\& later == ba_is_update) return BA_ORDER; &/
+update-read-is-no-wait|include/ballarch.h|ledger|differ|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_update \&\& later == ba_is_read) return BA_ORDER; &/
+update-set-is-free|include/ballarch.h|ledger|differ|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_update \&\& later == ba_is_set) return BA_FREE; &/
+update-merge-is-free|include/ballarch.h|ledger|differ|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_update \&\& later == ba_is_merge) return BA_FREE; &/
+update-update-is-no-wait|include/ballarch.h|ledger|differ|s/if \(ba_changes\(earlier\)/if (earlier == ba_is_update \&\& later == ba_is_update) return BA_ORDER; &/
+applied-backwards|waves.h|ledger|differ|s/ba_apply\(b->order\[i\]\)/ba_apply(b->order[2 * from + size - 1 - i])/
+merge-applied-as-set|waves.h|ledger|differ|s/if \(j->access\[i\] == ba_is_merge\)/if (0)/
+max-is-min|include/ballarch.h|ledger|differ|s/v > d/v < d/
+applied-before-all-have-decided|waves.h|race|data race|s/^        if \(!alone\) ba_barrier\(b\);$//
+own-value-per-line|waves.h|alias|alias: round|s/while \(j->cell\[s\] != j->cell\[i\]\) s\+\+;/s = i;/
+accesses-not-combined|waves.h|alias|alias: round|s/ba_both\(j->access\[s\], a\)/j->access[s]/
+refused-step-applied|waves.h|alias|alias: round|s/if \(j->answer.status\) return;//
+unset-cell-applied|waves.h|alias|alias: round|s/ \|\| !j->did\[i\]//
+refusal-not-undone|include/ballarch.h|alias|alias: round|s/if \(r.status\) \{ step##_footprint\(BA_UNDO_\) \}//
+mark-not-stored|firmware/machine.c|explore 1 0 0|asked again|/a restart will not send it again/{n;s/commit\(\);//;}
+no-mark|firmware/machine.c|explore 1 0 0|asked again|s/if \(!port->repeats && c->state == READY\)/if (0)/
+silence-is-not-done|firmware/machine.c|explore 0 1 0|NotDone, and it happened|s/ram.on\[i\].maybe \? UNKNOWN : NOT_DONE/NOT_DONE/
+silence-is-done|firmware/machine.c|explore 0 1 0|Done, and it did not happen|s/\? UNKNOWN : NOT_DONE/? DONE : NOT_DONE/
+late-answer-ignored|firmware/machine.c|explore 0 1 0|does not take the answer|s/if \(what == HAPPENED\)/if (what == HAPPENED \&\& ram.on[i].waiting)/
+dose-sent-again-after-silence|firmware/machine.c|explore 0 1 0|asked again|s/if \(ram.on\[i\].maybe && !port->repeats\)/if (0)/
+restart-forgets-attempts|firmware/machine.c|explore 1 1 0|NotDone, and it happened|s/ \|\| \(c->state == READY && ports\[c->port\]->repeats\)//
+refusal-covers-silent-attempt|firmware/machine.c|explore 0 2 0|NotDone, and it happened|s/ && !ram.on\[i\].maybe\) end/) end/
+answer-to-an-earlier-attempt|firmware/machine.c|explore 0 2 0|asked again|s/ && ram.on\[i\].attempt == attempt\)/)/
+one-page|firmware/machine.c|explore 1 0 0|counterexample|s/ram.page \^= 1;//
+checksum-ignored|firmware/machine.c|explore 1 0 0|counterexample|s/if \(p.is.crc != crc\(&p\)\)/if (blank(\&p))/
+damage-taken-for-a-first-start|firmware/machine.c|explore damage|starts on damaged pages|s/if \(!found && torn == 2\)/if (0)/
+request-not-committed|firmware/machine.c|explore 0 0 0|flash does not know it|/^            commit\(\);/s/commit/if (closing) commit/
+closed-in-a-second-commit|firmware/machine.c|explore 1 0 0|the cells say|s/if \(closing\) closing->state = FREE;//;s/if \(run\(c->then, &in, c\).status == 0\) return;/if (run(c->then, \&in, c).status == 0) { c->state = FREE; commit(); return; }/
+outcome-dropped-after-a-fault|firmware/machine.c|explore 0 1 0|the cells say|s/c->state = ENDED;/c->state = FREE;/
+kept-outcome-becomes-unknown|firmware/machine.c|explore 0 1 0|and then with|s/\(outcome\)c->outcome\);/UNKNOWN);/
+newest-call-first|firmware/machine.c|explore 0 0 0|valve is at|s/c->id < ram.now/c->id > ram.now/
+late-attempt-overtakes|firmware/machine.c|judge 0 1 0|section 7: call 2 left|s/if \(over > ram.quiet\[p\]\)/if (0)/
+restart-does-not-wait|firmware/machine.c|judge 1 1 0|section 7: call 2 left|s/ram.quiet\[p\] = board_ms\(\) \+ ports\[p\]->linger_ms;/;/
+late-answer-ends-the-wait|firmware/machine.c|judge 1 2 0|section 7: the effect of call 0 happened after that of call 2|s/if \(ram.on\[i\].maybe\) settle\(i\);//
+clock-starts-again|firmware/machine.c|explore 1 0 0|more time than its port allows|s/if \(c->until > latest\)/if (0)/
+id-used-twice|firmware/machine.c|explore 0 0 0|open again|s/ram.now.is.next_id\+\+/(ram.now.is.next_id++, i)/
+no-ceiling|firmware/machine.c|explore 0 0 1|counterexample|s/board_mask\(ram.decide_level\[step\]\)/board_mask(priority[step])/
+commit-not-guarded|firmware/machine.c|explore 0 0 1|counterexample|s/board_mask\(ram.commit_level\[step\]\)/board_mask(0)/
+program-doses-again-on-a-guess|firmware/feeder.h|explore 0 1 0|counterexample|s/put\(at.left, 0\);/if (in.outcome == UNKNOWN) { call(at.pump, 1, 0); return accept(0); } put(at.left, 0);/

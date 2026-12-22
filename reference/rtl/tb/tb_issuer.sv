@@ -16,23 +16,23 @@
 //          so that command ids recur as soon as the issuer can reuse them;
 //   long   runs in which command ids wrap around several times under random
 //          operations and fates, the answer at the window's end included.
-// For every command the bench checks, against the device's ground truth and
-// the evidence the bus carried:
-//   R6  exactly one completion per accepted command, none without one, and
+// For every command the bench checks, against what the device did and what the bus carried:
+//   B6  exactly one outcome per accepted command, none without one, and
 //       every queued command accepted; no offer held for more than TIMEOUT + 1
-//       cycles, and after every handshake a retry offer or the completion
+//       cycles, and after every handshake a retry offer or the outcome
 //       within TIMEOUT + 2 cycles (the deadlines of the two phases);
-//   R5  no bus request in the cycle whose edge accepts the command;
-//   R7  the kind is the one Core §3.2 requires for the attempts' fates; NOT_DONE
-//       only if no effect was applied; DONE only after an OK answer to the
-//       current attempt, only if the effect was applied, and for READ only with
-//       that answer's data; UNKNOWN never for READ or the undefined operation;
-//   R8  FIRE accepted at most once; at most MAX_ATTEMPTS attempts; a CONFIG
-//       applied at most once (the retry was deduplicable);
-//   fail closed: the undefined operation is never offered on the bus;
+//   B6  no bus request in the cycle whose edge accepts the command;
+//   section 7 and law 6: the outcome is the one that the attempts' fates
+//       require; NOT_DONE only if no effect was applied; DONE only after an OK
+//       answer to the current attempt, only if the effect was applied, and for
+//       READ only with that answer's data; UNKNOWN never for READ or the
+//       undefined operation;
+//   B5  FIRE accepted at most once; at most MAX_ATTEMPTS attempts; a CONFIG
+//       applied at most once (the device recognized the retry);
+//   the undefined operation is never offered on the bus;
 //   tags: no tag is sent again within RESP_WINDOW cycles of its last use,
 //       across issuer resets too.
-// It prints RESULT: PASS or RESULT: FAIL; every seeded bug in the Makefile must fail.
+// It prints RESULT: PASS or RESULT: FAIL; every seeded bug in checks/issuer_mutants.txt must fail.
 `timescale 1ns / 1ps
 module tb_issuer;
     import tb_pkg::*;
@@ -89,11 +89,11 @@ module tb_issuer;
     logic [1:0] c_kind[0:MAXC-1];
     logic [7:0] c_cmp_data[0:MAXC-1];
     bit c_evidence[0:MAXC-1];  // an OK answered its current attempt before the completion
-    bit c_lost[0:MAXC-1];      // in flight when the issuer was reset (Transient: no completion owed)
+    bit c_lost[0:MAXC-1];      // in flight when the issuer was reset (volatile: no outcome owed)
     int stray_completions;
     bit dispatched_early;
 
-    // R6: the deadlines of the two phases of an attempt, observed on the bus.
+    // B6: the deadlines of the two phases of an attempt, observed on the bus.
     int edge_n = 0;
     int offer_len = 0;         // edges at which the current offer was held
     int hs_edge = -1;          // the last handshake, while its phase is open, or -1
@@ -130,7 +130,7 @@ module tb_issuer;
                 end
             end
             if (req_valid && req_ready) begin
-                if (m_valid) dispatched_early = 1'b1;   // R5
+                if (m_valid) dispatched_early = 1'b1;   // B6
                 c_op[n_cmd] = req_op;
                 inflight = n_cmd;
                 n_cmd++;
@@ -194,7 +194,7 @@ module tb_issuer;
 
     // Run until every queued command is accepted and completed (or lost) and
     // no answer is in flight, or until nothing has moved for longer than a
-    // correct issuer can take (a stuck issuer then fails the R6 checks).
+    // correct issuer can take (a stuck issuer then fails the B6 checks).
     localparam int STALL = RESP_WINDOW + (MAX_ATTEMPTS + 1) * (2 * TIMEOUT + 4) + 20;
     task automatic settle();
         int idle, sig, last;
@@ -215,9 +215,9 @@ module tb_issuer;
         logic [1:0] want;
         scenarios++;
         missed_edges += dev.missed_edges;
-        if (stray_completions != 0) fail($sformatf("%0d completions without a command (R6)", stray_completions));
-        if (dispatched_early) fail("bus request in the cycle that accepted the command (R5)");
-        if (deadline_misses != 0) fail($sformatf("%0d phases past their deadline, first: %s (R6)", deadline_misses, deadline_msg));
+        if (stray_completions != 0) fail($sformatf("%0d completions without a command (B6)", stray_completions));
+        if (dispatched_early) fail("bus request in the cycle that accepted the command (B6)");
+        if (deadline_misses != 0) fail($sformatf("%0d phases past their deadline, first: %s (B6)", deadline_misses, deadline_msg));
         if (dev.tag_reuses != 0) fail($sformatf("tag reused within the response window: %s", dev.tag_reuse_msg));
         if (n_cmd != u_tail) fail($sformatf("%0d of %0d commands accepted", n_cmd, u_tail));
         for (int c = 0; c < n_cmd; c++) begin
@@ -226,35 +226,35 @@ module tb_issuer;
             if (dev.undefined_offers[c] != 0) fail($sformatf("cmd %0d: undefined operation offered on the bus", c));
             if (c_op[c] == OP_UNDEFINED && dev.handshakes[c] + dev.withdrawals[c] != 0)
                 fail($sformatf("cmd %0d: undefined operation sent", c));
-            if (c_op[c] == OP_FIRE && dev.handshakes[c] > 1) fail($sformatf("cmd %0d: FIRE accepted %0d times (R8)", c, dev.handshakes[c]));
+            if (c_op[c] == OP_FIRE && dev.handshakes[c] > 1) fail($sformatf("cmd %0d: FIRE accepted %0d times (B5)", c, dev.handshakes[c]));
             if (dev.handshakes[c] > MAX_ATTEMPTS) fail($sformatf("cmd %0d: %0d attempts accepted", c, dev.handshakes[c]));
-            if (dev.config_applies[c] > 1) fail($sformatf("cmd %0d: CONFIG applied %0d times; the device could not deduplicate the retry (R8)", c, dev.config_applies[c]));
+            if (dev.config_applies[c] > 1) fail($sformatf("cmd %0d: CONFIG applied %0d times; the device did not recognize the retry (B5)", c, dev.config_applies[c]));
             // A second completion is counted as one without a command; a command lost
-            // to an issuer reset is owed none (Transient).
+            // to an issuer reset is owed none (volatile cells).
             if (c_lost[c]) begin
             end else if (c_completions[c] != 1) begin
-                fail($sformatf("cmd %0d: %0d completions (R6)", c, c_completions[c]));
+                fail($sformatf("cmd %0d: %0d completions (B6)", c, c_completions[c]));
             end else begin
                 want = expected_kind(c_op[c], fates[c][0], fates[c][1], MAX_ATTEMPTS);
                 if (c_kind[c] != want)
-                    fail($sformatf("cmd %0d op=%0d fates=%s,%s: %s, but Core 3.2 requires %s (R7)", c, c_op[c],
+                    fail($sformatf("cmd %0d op=%0d fates=%s,%s: %s, but section 7 requires %s (B6)", c, c_op[c],
                                    fate_name(fates[c][0]), fate_name(fates[c][1]), kind_name(c_kind[c]), kind_name(want)));
                 check_outcome(c, applied);
             end
         end
     endtask
 
-    // R7 against the device's ground truth and the evidence on the bus.
+    // Law 6 against the device's ground truth and the evidence on the bus.
     task automatic check_outcome(input int c, input bit applied);
         case (c_kind[c])
-            NOT_DONE: if (effectful(c_op[c]) && applied) fail($sformatf("cmd %0d: NOT_DONE, but the device applied the request (R7)", c));
+            NOT_DONE: if (effectful(c_op[c]) && applied) fail($sformatf("cmd %0d: NOT_DONE, but the device applied the request (B6)", c));
             DONE: begin
-                if (!c_evidence[c]) fail($sformatf("cmd %0d: DONE without an OK answer to its current attempt (R7)", c));
-                if (effectful(c_op[c]) && !applied) fail($sformatf("cmd %0d: DONE, but the device did not apply the request (R7)", c));
+                if (!c_evidence[c]) fail($sformatf("cmd %0d: DONE without an OK answer to its current attempt (B6)", c));
+                if (effectful(c_op[c]) && !applied) fail($sformatf("cmd %0d: DONE, but the device did not apply the request (B6)", c));
                 if (c_op[c] == OP_READ && c_cmp_data[c] != dev.ok_data[c])
                     fail($sformatf("cmd %0d: READ DONE with data %0h, but its answer carried %0h", c, c_cmp_data[c], dev.ok_data[c]));
             end
-            UNKNOWN: if (!effectful(c_op[c])) fail($sformatf("cmd %0d: UNKNOWN for operation %0d, which has no effect (R7)", c, c_op[c]));
+            UNKNOWN: if (!effectful(c_op[c])) fail($sformatf("cmd %0d: UNKNOWN for operation %0d, which has no effect (B6)", c, c_op[c]));
             default: ;                           // already reported by the kind check
         endcase
     endtask

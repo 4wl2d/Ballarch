@@ -1,134 +1,137 @@
 /*
- * Ballarch Core 2 for firmware: the types a decider sees, in C11.
+ * Cells, footprints and steps of spec/ballarch.md in C11. bank.h is an example.
  *
- * A Ball type is a pure step function from (state, input, context) to
- * (next state, calls, reply). This header holds everything a decider needs and
- * nothing of the runtime: the platform, the NVM record and the runtime API are
- * in ballarch_runtime.h, which a decider translation unit must not include
- * (tools/check_purity.sh refuses one that does). The rules are the same as for
- * the Kotlin reference runtime; see spec/ballarch-core-2.0.md.
+ *   #define BA_MODULE bank
+ *   BA_CELLS(limit, uint32_t, 16, 500, false)                   kind, type, count, default, durable
+ *   BA_MERGE_CELLS(balance, uint32_t, 16, 1000, false, add)     the same, with a merge operator
+ *   #define pay_footprint(_) _(read, cap, limit, in.a) ...      access, name in the step, kind, key from the input
+ *   BA_STEP(pay, request) { if (in.n > see(at.cap)) return refuse(1); ... return accept(0); }
  *
- * Copyright (c) 2026 Vladislav Tomilov (4wl2d). See NOTICE.md at the
- * repository root: this code has no software license yet.
+ * `at` has one handle per declared line, and a handle has only the members that its access allows. An undeclared cell, or
+ * a look at a `set` or `merge` cell, does not compile. BA_PLACE names the storage after the decisions, so they have no
+ * other way to it. BA_RUN makes a step runnable, on the cells or on copies that a machine applies later.
  */
 #ifndef BALLARCH_H
 #define BALLARCH_H
 
-#include <stddef.h>
+#include <stdbool.h>
 #include <stdint.h>
 
-/* Bounds (rule R11) and sizes of the fixed record; ba_boot refuses a Ball that does not fit. */
-#define BA_MAX_STATE 32u              /* bytes of Ball state in the committed record */
-#define BA_MAX_CALLS 4u               /* open calls per instance */
-#define BA_MAX_OUTPUTS 4u             /* calls per decision */
-#define BA_MAX_PORTS 8u               /* ports per Ball type, including the timer port */
-#define BA_MAX_KEYS 16u               /* keys one decision may draw with ba_new_key */
-#define BA_MAX_TIMEOUT_MS 86400000u   /* call timeout, and timer delay plus margin (Core §3.5) */
-
-/* Use once per Ball state type, e.g. BA_STATE_FITS(th_state); */
-#define BA_STATE_FITS(T) _Static_assert(sizeof(T) <= BA_MAX_STATE, #T " exceeds BA_MAX_STATE")
-
-/* Port 0 is the built-in timer (Safe). A timer call's argument is its delay. */
-#define BA_TIMER_PORT 0u
-#define BA_TIMER_MARGIN_MS 1000u
-
-typedef enum { BA_SAFE = 0, BA_IDEMPOTENT = 1, BA_NON_IDEMPOTENT = 2 } ba_effect;
-
-typedef enum { BA_DONE = 1, BA_NOT_DONE = 2, BA_UNKNOWN = 3 } ba_kind;
-
-/* Reasons carried by NotDone and Unknown outcomes. */
-enum {
-    BA_R_NEVER_SENT = 1,        /* NotDone: the deadline passed before the call was sent */
-    BA_R_REFUSED = 2,           /* NotDone: the destination refused without applying */
-    BA_R_NOT_APPLIED = 3,       /* NotDone: the adapter has evidence nothing was applied */
-    BA_R_NO_ANSWER = 4,         /* NotDone: a Safe call got no answer */
-    BA_R_DEADLINE_AFTER_SEND = 5,
-    BA_R_LOST_AFTER_SEND = 6,
-    BA_R_RECOVERED_AFTER_CRASH = 7,
-    BA_R_RETRIES_EXHAUSTED = 8
-};
-
-/* The single terminal outcome of a call. value: the reply (Done) or a reason (otherwise). */
+typedef enum { ba_is_read, ba_is_set, ba_is_merge, ba_is_update, ba_is_calls } ba_access;
+typedef enum { BA_FREE, BA_ORDER, BA_WAIT } ba_relation;
+/* A cell kind, or a port: the kind of cell that a call reaches. */
 typedef struct {
-    ba_kind kind;
-    int32_t value;
-} ba_outcome;
-
+    const char *module, *name, *type, *merge;       /* merge: name of the operator, or NULL */
+    uint64_t initial;
+    unsigned count;
+    bool durable, repeats;                          /* repeats: the operator, or a request to the port, may run again */
+    void (*apply)(void *cell, const void *operand); /* the operator */
+    ba_access access;                               /* of a request to the port */
+    uint32_t within_ms, linger_ms;                  /* the time for a call; how long an attempt without an answer may still arrive */
+} ba_kind;
+typedef struct { ba_access access; const ba_kind *kind; const char *key; } ba_touch; /* key: for a call, the next step */
+typedef struct { uint32_t status, reply; } ba_answer;                                /* status 0: accepted */
+typedef struct { const ba_kind *port; uint32_t then, request, about; bool made; } ba_call;
 typedef struct {
-    uint8_t port;
-    uint32_t key;
-    int32_t arg;
-    uint32_t timeout_ms; /* at most BA_MAX_TIMEOUT_MS */
-} ba_call;
+    const char *module, *name;
+    const ba_touch *touches;
+    unsigned count;
+    void (*cells)(const void *in, void **cell);                       /* finds the cell of each line */
+    ba_answer (*on)(const void *in, void *const *cell, bool *did);    /* decides on these cells, or copies */
+    ba_answer (*run)(const void *in);                                 /* decides in place; a refusal undoes all */
+} ba_step;
 
-typedef struct {
-    uint8_t n;
-    ba_call call[BA_MAX_OUTPUTS];
-} ba_outputs;
-
-typedef enum { BA_IN_REQUEST = 1, BA_IN_COMPLETION = 2 } ba_input_kind;
-
-typedef struct {
-    ba_input_kind kind;
-    int32_t request; /* BA_IN_REQUEST */
-    int32_t arg;
-    uint8_t port; /* BA_IN_COMPLETION */
-    uint32_t key;
-    ba_outcome outcome;
-} ba_input;
-
-/*
- * Trusted values for one decision. Time is a 64-bit millisecond count that
- * never wraps. Keys come from ba_new_key, never from a clock or a random source.
- */
-typedef struct {
-    uint64_t now_ms;
-    uint32_t revision; /* revision the decision commits as */
-    uint8_t keys_issued;
-} ba_ctx;
-
-/*
- * A fresh call key. Keys of different decisions do not collide until the
- * 32-bit key wraps or the NVM slots are erased, because one decision may draw
- * at most BA_MAX_KEYS keys: the runtime refuses a decision that drew more (a
- * request is refused; a completion quarantines the instance). The count
- * saturates, so an overrun stays visible to the runtime.
- */
-static inline uint32_t ba_new_key(ba_ctx *ctx)
-{
-    uint32_t k = ctx->revision * BA_MAX_KEYS + ctx->keys_issued;
-    if (ctx->keys_issued <= BA_MAX_KEYS) ctx->keys_issued++;
-    return k;
+/* Section 4: what an access means, how two of one step combine, and how two steps on one cell relate. */
+static inline bool ba_sees(ba_access a) { return a == ba_is_read || a == ba_is_update; }
+static inline bool ba_changes(ba_access a) { return a != ba_is_read; }
+static inline ba_access ba_both(ba_access a, ba_access b) { return a == b ? a : ba_is_update; }
+static inline ba_relation ba_before(ba_access earlier, ba_access later) {
+    if (ba_changes(earlier) && ba_sees(later)) return BA_WAIT;
+    return earlier == later && (earlier == ba_is_read || earlier == ba_is_merge) ? BA_FREE : BA_ORDER;
 }
 
-static inline ba_call ba_timer(uint32_t key, uint32_t delay_ms)
-{
-    ba_call c = {BA_TIMER_PORT, key, (int32_t)delay_ms, delay_ms + BA_TIMER_MARGIN_MS};
-    return c;
-}
+/* The words of a decision. A test may define BA_EVENT to watch every access: a function that returns the value. */
+#ifndef BA_EVENT
+#define BA_EVENT(what, cell, value) (value)
+#endif
+#define see(h) BA_EVENT("see", (h).ba_sees, *(h).ba_sees)
+#define put(h, v) (*(h).ba_did = true, *(h).ba_sets = BA_EVENT("set", (h).ba_sets, (v)))
+#define merge(op, h, v) (*(h).ba_did = true, *(h).ba_##op = ba_op_##op(*(h).ba_##op, BA_EVENT(ba_name_##op, (h).ba_##op, (v))))
+#define call(h, what, tag) (*(h).ba_did = true, (h).ba_calls->made = true, (h).ba_calls->about = (tag), \
+    (h).ba_calls->request = BA_EVENT("call", (h).ba_calls, (what)))
+static inline ba_answer accept(uint32_t reply) { return (ba_answer){ 0, reply }; }
+static inline ba_answer refuse(uint32_t why) { return (ba_answer){ why, 0 }; }
 
-static inline void ba_emit(ba_outputs *out, ba_call c)
-{
-    if (out->n < BA_MAX_OUTPUTS) out->call[out->n] = c;
-    out->n++; /* more than BA_MAX_OUTPUTS is refused by the runtime's preflight */
-}
+/* The merge operators, their names in the manifest, and whether merging twice equals merging once. */
+static inline uint64_t ba_op_add(uint64_t v, uint64_t d) { return v + d; }
+static inline uint64_t ba_op_or(uint64_t v, uint64_t d) { return v | d; }
+static inline uint64_t ba_op_max(uint64_t v, uint64_t d) { return v > d ? v : d; }
+#define ba_name_add "+"
+#define ba_name_or "or"
+#define ba_name_max "max"
+enum { ba_repeats_add = false, ba_repeats_or = true, ba_repeats_max = true };
+#define BA_FN static inline __attribute__((unused))
+#define BA_ROM static const __attribute__((unused))
+#define BA_ID(kind, what) BA_PASTE(BA_MODULE, kind, what)
+#define BA_PASTE(module, kind, what) BA_PASTE_(module, kind, what)
+#define BA_PASTE_(module, kind, what) module##_##kind##_##what
+#define BA_TEXT(x) BA_TEXT_(x)
+#define BA_TEXT_(x) #x
 
-typedef enum { BA_REJECT = 0, BA_ACCEPT = 1 } ba_verdict;
+#define BA_CELLS(kind, T, n, initial, durable) BA_KIND(kind, T, n, initial, durable, 0, 0, 0)
+#define BA_MERGE_CELLS(kind, T, n, initial, durable, op) \
+    _Static_assert((T)-1 > (T)0, "merge needs an unsigned type: 0 must be neutral, and the order must not matter"); \
+    typedef struct { T *ba_##op; bool *ba_did; } BA_ID(kind, merge); \
+    BA_FN void BA_ID(kind, apply)(void *cell, const void *d) { *(T *)cell = ba_op_##op(*(T *)cell, *(const T *)d); } \
+    BA_KIND(kind, T, n, initial, durable, ba_name_##op, ba_repeats_##op, BA_ID(kind, apply))
+#define BA_KIND(kind, T, n, initial, durable, op, repeats, apply) \
+    typedef T BA_ID(kind, type); \
+    typedef struct { const T *ba_sees; } BA_ID(kind, read); \
+    typedef struct { T *ba_sets; bool *ba_did; } BA_ID(kind, set); \
+    typedef struct { const T *ba_sees; T *ba_sets; bool *ba_did; } BA_ID(kind, update); \
+    BA_ROM ba_kind BA_ID(kind, info) = { BA_TEXT(BA_MODULE), #kind, #T, op, initial, n, durable, repeats, apply, ba_is_read, 0, 0 };
+#define BA_PORT(port, access, repeats, within_ms, linger_ms) \
+    typedef ba_call BA_ID(port, type); \
+    typedef struct { ba_call *ba_calls; bool *ba_did; } BA_ID(port, calls); \
+    BA_ROM ba_kind BA_ID(port, info) = { BA_TEXT(BA_MODULE), #port, "", 0, 0, 0, true, repeats, 0, ba_is_##access, within_ms, linger_ms };
 
-/*
- * A Ball type. step() must be pure (rule R2): it reads only its arguments and
- * writes only *next, *out and *reply. The runtime passes a copy of the
- * committed state, so a decider that casts away const cannot change it. A
- * completion cannot be refused, so for completions step() must return BA_ACCEPT.
- */
-typedef struct {
-    const char *type;
-    uint32_t schema;          /* bump when the meaning of the state's bytes changes (NVM layout check) */
-    size_t state_size;        /* at most BA_MAX_STATE */
-    uint8_t n_ports;          /* including the timer port; at most BA_MAX_PORTS */
-    const ba_effect *effects; /* effects[port] */
-    void (*initial)(void *state);
-    ba_verdict (*step)(const void *state, const ba_input *in, ba_ctx *ctx, void *next, ba_outputs *out, int32_t *reply);
-} ba_ball;
+#define BA_STEP(step, In) \
+    typedef In step##_in; \
+    typedef struct { step##_footprint(BA_HANDLE_) } step##_at; \
+    BA_ROM ba_touch step##_touches[] = { step##_footprint(BA_TOUCH_) }; \
+    BA_FN ba_answer step(const step##_at at __attribute__((unused)), const In in __attribute__((unused)))
+#define BA_HANDLE_(access, name, kind, key) BA_ID(kind, access) name;
+#define BA_TOUCH_(access, name, kind, key) { ba_is_##access, &BA_ID(kind, info), #key },
+
+#define BA_PLACE(kind, array) BA_FN void *BA_ID(kind, cell)(unsigned key) { return &(array)[key]; }
+#define BA_RUN(step) \
+    BA_FN void step##_cells(const void *p, void **cell) { \
+        const step##_in in = *(const step##_in *)p; (void)in; \
+        enum { step##_footprint(BA_INDEX_) }; step##_footprint(BA_FIND_) } \
+    BA_FN ba_answer step##_on(const void *p, void *const *cell, bool *did) { \
+        enum { step##_footprint(BA_INDEX_) }; (void)did; \
+        return step((step##_at){ step##_footprint(BA_BIND_) }, *(const step##_in *)p); } \
+    BA_FN ba_answer step##_run(const void *p) { \
+        enum { step##_footprint(BA_INDEX_) ba_n }; void *cell[ba_n]; bool did[ba_n]; \
+        step##_cells(p, cell); step##_footprint(BA_SAVE_) \
+        const ba_answer r = step##_on(p, cell, did); \
+        if (r.status) { step##_footprint(BA_UNDO_) } \
+        return r; }
+#define BA_ENTRY(step) { BA_TEXT(BA_MODULE), #step, step##_touches, sizeof step##_touches / sizeof(ba_touch), step##_cells, step##_on, step##_run }
+#define BA_INDEX_(access, name, kind, key) ba_i_##name,
+#define BA_FIND_(access, name, kind, key) cell[ba_i_##name] = BA_ID(kind, cell)(BA_KEY_##access(key));
+#define BA_BIND_(access, name, kind, key) .name = BA_AS_##access(cell[ba_i_##name], &did[ba_i_##name]),
+#define BA_SAVE_(access, name, kind, key) const BA_ID(kind, type) ba_old_##name = *(BA_ID(kind, type) *)cell[ba_i_##name];
+#define BA_UNDO_(access, name, kind, key) if (ba_is_##access != ba_is_read) *(BA_ID(kind, type) *)cell[ba_i_##name] = ba_old_##name;
+#define BA_KEY_read(key) key
+#define BA_KEY_set(key) key
+#define BA_KEY_merge(key) key
+#define BA_KEY_update(key) key
+#define BA_KEY_calls(then) then##_id
+#define BA_AS_read(c, d) { c }
+#define BA_AS_set(c, d) { c, d }
+#define BA_AS_merge(c, d) { c, d }
+#define BA_AS_update(c, d) { c, c, d }
+#define BA_AS_calls(c, d) { c, d }
 
 #endif

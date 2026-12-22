@@ -1,8 +1,9 @@
 #!/bin/sh
-# Parameter ranges of ballarch_issuer. Each "reject" set must be refused by all
+# Parameter ranges. Each "reject" set of ballarch_issuer must be refused by all
 # three tools with the block's own message (Verilator lint and Yosys at
 # elaboration, Icarus when the simulation starts); each "accept" set must pass
 # lint and the structural checks. No parameter is truncated to fit a counter.
+# ballarch_ledger must refuse 9 lanes; `make lint rules` runs the accepted ones.
 # Usage: checks/params.sh VERILATOR YOSYS IVERILOG VVP BUILD_DIR
 VERILATOR=${1:-verilator}
 YOSYS=${2:-yosys}
@@ -38,10 +39,10 @@ reject 0  2 4 63   TIMEOUT below 1
 reject 12 0 4 63   MAX_ATTEMPTS below 1
 reject 1  1 0 3    CMD_W below 1
 reject 1  1 29 3   CMD_W above 28
-reject 40 5 4 63   retries outlast the response window (truncated to 8 cycles and 1 attempt before)
+reject 40 5 4 63   retries outlast the response window, by far
 reject 12 2 4 20   retries outlast the response window
-reject 1073741823 2 4 63   retries span 2**31 cycles (wrapped to a negative number in 32 bits)
-reject 1 1073741825 4 63   retries span 2**32 cycles (wrapped to 0 in 32 bits)
+reject 1073741823 2 4 63   retries span 2**31 cycles (a negative number in 32 bits)
+reject 1 1073741825 4 63   retries span 2**32 cycles (0 in 32 bits)
 reject 12 2 4 64   window too long for 4-bit command ids
 reject 12 2 2 15   window too long for 2-bit command ids
 accept 40 5 9 400  long timeout and five attempts
@@ -49,4 +50,13 @@ accept 5  3 4 40   the bench's second parameter set
 accept 1  1 1 3    the smallest legal block
 accept 2147483647 1 4 63   the longest timeout, with one attempt
 EOF
+
+L=rtl/ballarch_ledger.sv
+if ! $VERILATOR --lint-only -Wall -GLANES=9 $L > "$BUILD/params_v.log" 2>&1 && grep -q 'ballarch_ledger: need' "$BUILD/params_v.log" \
+   && ! $YOSYS -q -p "read_verilog -sv $L; hierarchy -top ballarch_ledger -chparam LANES 9" > "$BUILD/params_y.log" 2>&1 \
+   && grep -q 'ballarch_ledger: need' "$BUILD/params_y.log"; then
+  echo "rejected by Verilator and Yosys: LANES=9"
+else
+  echo "NOT rejected by both tools: LANES=9"; status=1
+fi
 exit $status

@@ -1,0 +1,26 @@
+# Seeded bugs of ballarch_issuer, for checks/mutant.sh: name, bench, a message that the failure must contain, options.
+RETRY_FIRE tb_issuer 'FIRE accepted 2 times' -DMUTANT_RETRY_FIRE
+TIMEOUT_NOT_DONE tb_issuer 'NOT_DONE, but the device applied the request' -DMUTANT_TIMEOUT_NOT_DONE
+TIMEOUT_DONE tb_issuer 'DONE, but the device did not apply the request' -DMUTANT_TIMEOUT_DONE
+WITHDRAWN_RETRY_NOT_DONE tb_issuer 'NOT_DONE, but the device applied the request' -DMUTANT_WITHDRAWN_RETRY_NOT_DONE
+REFUSED_RETRY_NOT_DONE tb_issuer 'NOT_DONE, but the device applied the request' -DMUTANT_REFUSED_RETRY_NOT_DONE
+COMB_DISPATCH tb_issuer 'bus request in the cycle that accepted the command' -DMUTANT_COMB_DISPATCH
+NO_TAG_CHECK tb_issuer 'DONE without an OK answer to its current attempt' -DMUTANT_NO_TAG_CHECK
+SAME_TAG_RETRY tb_issuer 'tag reused within the response window' -DMUTANT_SAME_TAG_RETRY
+RETRY_NEW_CMD tb_issuer 'CONFIG applied 2 times' -DMUTANT_RETRY_NEW_CMD
+SHORT_TAG tb_issuer 'tag reused within the response window' -DMUTANT_SHORT_TAG
+NO_DRAIN tb_issuer 'tag reused within the response window' -DMUTANT_NO_DRAIN
+FAIL_OPEN tb_issuer 'undefined operation offered on the bus' -DMUTANT_FAIL_OPEN
+READ_DATA tb_issuer 'READ DONE with data' -DMUTANT_READ_DATA
+LOST_COMPLETION tb_issuer ': 0 completions' -DMUTANT_LOST_COMPLETION
+DOUBLE_COMPLETION tb_issuer 'completions without a command' -DMUTANT_DOUBLE_COMPLETION
+STUCK_DRAIN tb_issuer '0 of 2 commands accepted' -DMUTANT_STUCK_DRAIN
+SHORT_DEADLINE tb_issuer 'UNKNOWN, but section 7 requires DONE' -DMUTANT_SHORT_DEADLINE
+SHORT_OFFER tb_issuer 'NOT_DONE, but section 7 requires DONE' -DMUTANT_SHORT_OFFER
+LONG_OFFER tb_issuer 'offer held for more than 13 cycles' -DMUTANT_LONG_OFFER
+# Without the parameter check, at windows that it refuses. With 1-bit command ids it needs RESP_WINDOW < 8: at 8 a
+# CONFIG whose id returns is taken for a repeat and reported DONE without its effect, at 10 a late answer completes a
+# refused command. With TIMEOUT=5 and MAX_ATTEMPTS=3 it needs 24 <= RESP_WINDOW: at 23 a retry is applied twice.
+WINDOW_8 tb_issuer 'DONE, but the device did not apply' -DMUTANT_UNCHECKED_PARAMS -Ptb_issuer.TIMEOUT=1 -Ptb_issuer.MAX_ATTEMPTS=1 -Ptb_issuer.CMD_W=1 -Ptb_issuer.RESP_WINDOW=8
+WINDOW_10 tb_issuer 'DONE, but section 7 requires NOT_DONE' -DMUTANT_UNCHECKED_PARAMS -Ptb_issuer.TIMEOUT=1 -Ptb_issuer.MAX_ATTEMPTS=1 -Ptb_issuer.CMD_W=1 -Ptb_issuer.RESP_WINDOW=10
+WINDOW_23 tb_issuer 'CONFIG applied 2 times' -DMUTANT_UNCHECKED_PARAMS -Ptb_issuer.TIMEOUT=5 -Ptb_issuer.MAX_ATTEMPTS=3 -Ptb_issuer.RESP_WINDOW=23
