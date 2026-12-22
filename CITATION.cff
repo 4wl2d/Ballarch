@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: >-
   If you discuss Ballarch, please cite it as below.
-  Text and diagrams are licensed under CC BY 4.0 (see NOTICE.md); the code
-  in this repository has no software license yet.
+  Text and diagrams are licensed under CC BY 4.0, the code under Apache 2.0
+  (see NOTICE.md).
 title: "Ballarch 3: footprint programming (specification and reference implementations)"
 abstract: >-
   Ballarch is a programming paradigm in which a program is a set of steps over

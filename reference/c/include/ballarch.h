@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: Apache-2.0. Copyright (c) 2026 Vladislav Tomilov (4wl2d), https://github.com/4wl2d/Ballarch */
 /*
  * Cells, footprints and steps of spec/ballarch.md in C11. bank.h is an example.
  *

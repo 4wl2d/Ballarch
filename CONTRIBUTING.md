@@ -30,5 +30,4 @@ the linked README.
 
 ## License
 
-Text contributions are accepted under CC BY 4.0 (see [NOTICE.md](NOTICE.md)). Code contributions cannot be accepted until the copyright
-holder has chosen a software license.
+Text contributions are accepted under CC BY 4.0, code contributions under the Apache License 2.0 (see [NOTICE.md](NOTICE.md)).
