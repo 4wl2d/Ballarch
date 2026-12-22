@@ -45,7 +45,7 @@ and a file. Locks, transactions, retries and batches are left to the machine.
 
 | Goal | Rule or mechanism | Shown by |
 |---|---|---|
-| Any level, from circuits to services | [Level contract](spec/ballarch.md#9-levels): names, single-cell changes, an order, a commit | [One definition, one set of answers](conformance), run in [Metal](reference/metal), [C](reference/c), [SQL](reference/sql) and [Kotlin](reference/kotlin); the [RTL](reference/rtl) waits for a public simulator |
+| Any level, from circuits to services | [Level contract](spec/ballarch.md#9-levels): names, single-cell changes, an order, a commit | [One definition, one set of answers](conformance), run in [Metal](reference/metal), [C](reference/c), [SQL](reference/sql) and [Kotlin](reference/kotlin), and as [RTL](reference/rtl) in a simulator |
 | Rules out mistakes that Clean Architecture does not | B2, B4, B7: access and ownership are declared and checked, order follows from them. The Dependency Rule covers names only | [Seeded mistakes](docs/evidence.md#2-new-and-rules-out-mistakes-that-clean-architecture-does-not), [proofs](proof) |
 | Less code and coupling | Everything that follows from the footprint is written once, in the machine | [Counts](docs/evidence.md#3-less-code-and-coupling) |
 | Scales with modules | `guard` and `reaction` attach from outside; a new module edits no old one, except where [section 6](spec/ballarch.md#6-modules) says so | [Growth test](docs/evidence.md#4-scales-with-modules) |

@@ -6,12 +6,11 @@ Everything ran on one Mac (Apple M5 Max) that was busy with other work. The link
 ## 1. Usable at any level
 
 One program is defined in [`conformance/`](../conformance): 4,096 steps in which every pair of accesses meets on one cell. It is written
-once per level. Four machines give the same answers and final cells, and one judge accepts their traces. The circuit has done so only in an
-interpreter that is not in the repository.
+once per level. Five machines give the same answers and final cells, and one judge accepts their traces. The circuit does so in simulation.
 
 | Level | Machine | Beyond the conformance program |
 |---|---|---|
-| Circuit | [SystemVerilog](../reference/rtl), 1 to 8 steps per clock edge | z3: an edge equals its steps run one after another |
+| Circuit | [SystemVerilog](../reference/rtl), 1 to 8 steps per clock edge | Simulated in Icarus Verilog; z3: an edge equals its steps run one after another; 44 seeded mistakes found |
 | GPU | [Metal](../reference/metal), waves of compute passes | 120 random programs equal a loop; 21 seeded mistakes found |
 | Native code | [C](../reference/c), in place and in waves | 47 seeded mistakes found, with those of the firmware |
 | Firmware | [C](../reference/c), with flash and calls; does not run the conformance program | 4.9 million runs with power cuts and lost answers |
@@ -20,9 +19,8 @@ interpreter that is not in the repository.
 
 **Not shown.** The program is one module without keys or calls. `include`, `guard` and `reaction` have run only in Kotlin, and keys only in
 SQL and Kotlin. Calls run in all but Metal, each with a program of its own. That modules work the same way below the service level is not
-shown. No simulator for the circuit was at hand; CI is set up to run Icarus Verilog, Verilator and Yosys, and has not run yet. The firmware
-ran on a simulated board. The PostgreSQL statements were not run. No level below registers is covered
-([limits](../spec/ballarch.md#11-limits)).
+shown. The circuit was not run on a chip, and its timing and area were not measured. The firmware ran on a simulated board. The PostgreSQL
+statements were not run. No level below registers is covered ([limits](../spec/ballarch.md#11-limits)).
 
 ## 2. New, and rules out mistakes that Clean Architecture does not
 
