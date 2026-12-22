@@ -7,7 +7,7 @@ Each circuit is one module in the sense of the specification: there is no `inclu
 
 `make edges prove` needs z3 and python3 and takes about 5 seconds. `make` runs all checks and also needs Icarus Verilog 12, Verilator 5 and Yosys 0.33 or later.
 
-**What has run.** `edges` and `prove`, with z3 4.15 and 5.4. `sim` and `mutants` have run only in a small two-state interpreter for this subset of SystemVerilog, which is not in the repository. `lint`, `params` and `rules` have not run on these files.
+**What has run.** All checks, in CI on Ubuntu 24.04 with Icarus Verilog 12.0, Verilator 5.020, Yosys 0.33 and z3 4.8.12. `edges` and `prove` also with z3 4.15 and 5.4. Nothing has run on an FPGA or a chip.
 
 ## The ledger
 

@@ -32,7 +32,7 @@ exactly, 8 states what follows from them, 9 maps them to levels, 10 says how to 
 
 | Goal | Mechanism | Why it works |
 |---|---|---|
-| Usable at any level | The [level contract](#9-levels): four facilities that a level must offer | The rules use only cells, changes, order and commit, and every level from registers to databases has them. One definition with one set of answers runs in Metal, C, SQL and Kotlin, and is written in RTL |
+| Usable at any level | The [level contract](#9-levels): four facilities that a level must offer | The rules use only cells, changes, order and commit, and every level from registers to databases has them. One definition with one set of answers runs in Metal, C, SQL and Kotlin, and as RTL in a simulator |
 | Rules out mistakes that Clean Architecture does not | B2, B4 and B7: access and ownership are declared and checked, and the order is derived from them | The Dependency Rule limits which names code may mention. It says nothing about when code runs or next to what, and that is where overselling, lost updates and deadlocks come from. A careful Clean program avoids them too, but its rule cannot tell whether it did. [Section 11](#11-limits) lists the mistakes that Ballarch does not find either |
 | Less code | The machine owns locking, transactions, outbox, retries, deduplication and change notification | Each of these follows from the footprint, the ports and the key of the request, so writing it by hand adds lines and no information |
 | Less coupling | B7 and B8: private cells, and three ways to connect modules | Conflicts between modules are derived, so no module has to know who else touches what |
