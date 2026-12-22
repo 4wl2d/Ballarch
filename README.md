@@ -62,10 +62,9 @@ runs them.
 
 ## Use it
 
-The [Kotlin library](reference/kotlin) is about 1,000 lines without dependencies. No artifact is published yet, and **the code has no
-software license** ([below](#license-and-authorship)), so ask the author before you use it in a program; its README says how to try it. In
-[C](reference/c), Ballarch is a set of macros; a declared step takes about as long as the same code by hand. At other levels, take the
-footprints and the [conformance program](conformance), and let the [judge](tools/ballarch.py) check your machine.
+The [Kotlin library](reference/kotlin) is about 1,000 lines without dependencies. No artifact is published yet; its README says how to use
+it from source. In [C](reference/c), Ballarch is a set of macros; a declared step takes about as long as the same code by hand. At other
+levels, take the footprints and the [conformance program](conformance), and let the [judge](tools/ballarch.py) check your machine.
 [`skills/ballarch`](skills/ballarch) teaches the rules to coding assistants.
 
 ## Run the checks
@@ -88,6 +87,6 @@ plain code is shorter. The specification has [the full list of limits](spec/ball
 
 ## License and authorship
 
-Copyright © 2026 **Vladislav Tomilov (4wl2d)**. Text and diagrams are licensed under [CC BY 4.0](LICENSE); see [NOTICE.md](NOTICE.md). **The
-code has no software license yet**, so by default you may read it but not reuse it. The project was called Pokeball up to version 1.5; it is
-not affiliated with Nintendo.
+Copyright © 2026 **Vladislav Tomilov (4wl2d)**. Text and diagrams are licensed under [CC BY 4.0](LICENSE), the code under the
+[Apache License 2.0](LICENSE-CODE); [NOTICE.md](NOTICE.md) says what is which. The project was called Pokeball up to version 1.5; it is not
+affiliated with Nintendo.
